@@ -8,6 +8,7 @@ import { getStackAlignment } from './alignment.js';
 import { loadingPriority, isLoadingGap, getLoadingOrder, getHeightOrderMetrics } from './loading-order.js';
 import { buildTimberBlocking } from './timber.js';
 import { getCompactionCandidates, getPackingQuality } from './packing-quality.js';
+import { getAdjacencyMetrics, getPlacementAdjacencyScore } from './adjacency.js';
 import { improveModuleOrder } from './module-order-optimizer.js';
 import { getPieceDisplayId } from './package-labels.js';
 const EPS = 0.1;
@@ -219,7 +220,8 @@ function choosePlacement(item, bin, container, strategy, options) {
     const parent = support.parent, g = support.geometry;
     const specPreference = !parent ? 0 : g.sameSpec ? 0 : g.sameFootprint ? 1 : 2;
     const weightPenalty = parent ? Math.max(0, item.weight - parent.weight) / Math.max(1, parent.weight) : 0;
-    const score = [p.y > EPS ? 1 : 0, specPreference, p.y, weightPenalty, newLength * 100 + p.x * 0.6 + p.z * 0.15 + sameGroupDistance * (strategy === 'group' ? 8 : 0.18), Number(p.rotated)];
+    const adjacency = p.y <= EPS ? getPlacementAdjacencyScore(p, bin.placements, container) : [0,0,0,0];
+    const score = [p.y > EPS ? 1 : 0, specPreference, p.y, weightPenalty, newLength * 100 + p.x * 0.6 + p.z * 0.15 + sameGroupDistance * (strategy === 'group' ? 8 : 0.18), ...adjacency, Number(p.rotated)];
     if (!best || compareScores(score, best.score) < 0) best = { ...p, score, supportUid: parent?.uid ?? null, layer, supportContact: g?.contact ?? null, supportOverhang: g?.overhang ?? null, supportSameSpec: g?.sameSpec ?? false, supportSameFootprint: g?.sameFootprint ?? false };
     }
   }
@@ -310,7 +312,8 @@ function floorRun(items, container, options, fit, firstBin, reservedItem=null) {
           [x + orientation.l, r.z, x],
           [dz, dx, x, r.z],
         ];
-        const score = [...(firstBin ? [bin.index] : []), ...scores[fit], Number(orientation.rotated)];
+        const adjacency = getPlacementAdjacencyScore(position, bin.placements, container);
+        const score = [...(firstBin ? [bin.index] : []), ...scores[fit], ...adjacency, Number(orientation.rotated)];
         if (!best || compareScores(score, best.score) < 0) best = { bin, x, z: r.z, ...orientation, score };
         }
       }
@@ -529,6 +532,7 @@ function measureRunSupport(run,container){
   // The cheap local feasibility score above helps select positions. The
   // complete candidate must also fit all real boards simultaneously.
   run.missingBoardSpace=buildTimberBlocking(placements,container).groups.filter(g=>!g.connectionPossible).length;
+  run.adjacencyMetrics=getAdjacencyMetrics(placements,container);
   run.boardSpaceReserved=columns.length>0&&run.missingBoardSpace===0;
   run.supportedSideAligned=true;
   return run;
@@ -640,7 +644,8 @@ function packStackTight(items, container, options) {
     const floorArea=all.filter(p=>p.y<=EPS).reduce((sum,p)=>sum+p.l*p.w,0);
     const invalid=Number(run.unsupportedColumns+run.loadingOrderViolations+run.missingBoardSpace>0);
     const usedLength=run.bins.reduce((sum,b)=>sum+b.usedLength,0);
-    const score = [run.unplaced.length, invalid, run.bins.length, run.unsupportedColumns, run.loadingOrderViolations, run.missingBoardSpace, usedLength,run.heightOrderScore,-sameSpecStacks,familySplits(run.bins),floorArea,runCost(run)];
+    const adjacency=run.adjacencyMetrics?.score||[0,0,0,0,0,0];
+    const score = [run.unplaced.length, invalid, run.bins.length, run.unsupportedColumns, run.loadingOrderViolations, run.missingBoardSpace, usedLength, ...adjacency,run.heightOrderScore,-sameSpecStacks,familySplits(run.bins),floorArea,runCost(run)];
     if (!best || compareScores(score, bestScore) < 0) { best = run; bestScore = score; }
   };
   const consider = sequence => considerRun(packStrategy(items, container, options, 'stable', sequence));
@@ -747,7 +752,8 @@ export function planCargo(cargo, containerInput, options = {}) {
   const runs = strategies.map(s => s === 'floor-tight' ? packFloorTight(expanded.items, container, options) : s === 'stack-tight' ? packStackTight(expanded.items, container, options) : packStrategy(expanded.items, container, options, s)).map(run=>run.supportedSideAligned?run:alignRun(run,container));
   const invalid=run=>Number(run.unsupportedColumns+run.loadingOrderViolations+run.missingBoardSpace>0);
   const usedLength=run=>run.bins.reduce((sum,b)=>sum+b.usedLength,0);
-  const selected = runs.sort((a, b) => a.unplaced.length - b.unplaced.length || invalid(a)-invalid(b) || a.bins.length - b.bins.length || a.unsupportedColumns-b.unsupportedColumns || a.loadingOrderViolations-b.loadingOrderViolations || a.missingBoardSpace-b.missingBoardSpace || Number(!!b.boardSpaceReserved)-Number(!!a.boardSpaceReserved) || usedLength(a)-usedLength(b) || a.heightOrderScore-b.heightOrderScore || familySplits(a.bins) - familySplits(b.bins) || runCost(a) - runCost(b))[0];
+  const adjacency=run=>run.adjacencyMetrics?.score||[0,0,0,0,0,0];
+  const selected = runs.sort((a, b) => a.unplaced.length - b.unplaced.length || invalid(a)-invalid(b) || a.bins.length - b.bins.length || a.unsupportedColumns-b.unsupportedColumns || a.loadingOrderViolations-b.loadingOrderViolations || a.missingBoardSpace-b.missingBoardSpace || Number(!!b.boardSpaceReserved)-Number(!!a.boardSpaceReserved) || usedLength(a)-usedLength(b) || compareScores(adjacency(a),adjacency(b)) || a.heightOrderScore-b.heightOrderScore || familySplits(a.bins) - familySplits(b.bins) || runCost(a) - runCost(b))[0];
   // Every public strategy, including dense and floor-only comparisons, ends
   // with the same final practical packing pass. Do not realign afterwards:
   // that would let support/board scoring reopen a gap we have just removed.
