@@ -356,18 +356,44 @@ function editCargo(id){const existing=state.cargo.find(c=>c.id===id);const nextN
 function showSettings(){const c=state.container;showModal('柜型计算尺寸',`<form id="settings-form"><div class="form-grid">${inputField('内长（mm）','l',c.l,'number','required min="1000" max="18000"')}${inputField('内宽（mm）','w',c.w,'number','required min="500" max="4000"')}${inputField('内高（mm）','h',c.h,'number','required min="500" max="4000"')}${inputField('允许载货重量（kg）','payload',c.payload,'number','required min="100" max="100000"')}</div><p class="form-hint">本项目固定预设：40HQ 11800 × 2300 × 2580；40GP 11800 × 2300 × 2280；20GP 5800 × 2300 × 2280 mm。载重上限为独立参数，须按实际柜体铭牌核对。本版按箱体在柜内的可容纳尺寸排布，尚未验证叉车路径及每箱穿过门洞的操作过程。</p><div id="form-error" class="form-error"></div><div class="modal-actions"><button class="btn" type="button" data-close>取消</button><button class="btn primary" type="submit">应用并自动验证</button></div></form>`);$('#settings-form').onsubmit=e=>{e.preventDefault();try{state.container=validateContainer({...Object.fromEntries(new FormData(e.target)),key:'custom',label:'自定义柜型'});closeModal();replan();}catch(err){$('#form-error').textContent=err.message;}};}
 function showMethod(){showModal('使用说明与模型范围',`<div class="method-content"><h3>从装箱单到运输复核</h3><p>导入 Excel / CSV，或在表格添加包装。系统把整份清单展开成独立箱号，按实际外包装尺寸、重量和堆叠限制排柜。点击模型可以查看每箱参数。</p><h3>排柜规则</h3><p>在保证完整装入与空间利用率的前提下，高大单箱与已成立的高大叠箱组合优先安排在远离柜门的深处，组合按整体高度和实际占地参与排序；两侧联合配宽并尽量由高到低，可合并的空余集中到门端。同排真实余缝可以穿插填充。组合跨过旁侧箱子的端部时，检查其整个长度范围内的实际余宽；允许同高箱交换先后，让后续箱位连续衔接。高大识别阈值为暂定搜索参数，详见每柜装入顺序；箱组现场仍按下到上逐箱装入，未验证叉车路径或操作净空。允许在整份清单内跨柜分配；只允许水平旋转。先检查空间、限高和载重。优先同箱规叠放；异规格至少一条对应边接近且一端齐平；整组多层向柜壁或实际有邻箱接触的一侧齐平，尺寸差留在另一侧，不采用居中叠放；依靠侧每一层都须有实际接触，仅邻箱碰到下层不能算整组有依靠。尺寸匹配与侧面共面分别检查，即使宽度不同，长度接近的箱组也可沿共同的长侧面齐平；相近边暂按差异不超过较长边的 10% 试排，各方向外伸单独按上箱尺寸的 10% 上限检查。重量按上轻下重或同重排序，属于偏好。组合紧凑搜索优先保留已配成的叠箱组，其他低位策略作为对照；支撑仅认可单个下箱，不认可跨多个箱子的桥接。未知上压限值允许参与试排并标记承载待核；明确上压数值按整个支撑链累计检查。</p><h3>模拟如何计算</h3><p>使用 Rapier 刚体动力学，固定步长 1/120 秒；先静置 0.8 秒，再施加工况 6 秒。急刹前向 0.8g，加速后向和转弯侧向 0.5g 为基准幅值；脉冲时长是演示设定。海运采用示意性水平与竖向加速度，不是实测海况或完整船舶六自由度模拟。</p><h3>如何理解结果</h3><p>力学筛查按未绑扎条件给出风险；动态模拟记录箱体实际计算轨迹。本版把 20 mm 水平位移和 5° 倾角作为观察阈值，便于定位问题，并以 30 mm 下落量定位失支撑；这些是模型观察阈值，不是运输验收标准。点击自动排柜后，系统按 100% 基准幅值检查每柜的静置、急刹、起步、左右转弯与海运摇摆。失败后尝试其他排法，找到六项全部完成且通过的布局才生成模型验证排柜方案；先淘汰排放复核不合格的候选，其运输测试保持未运行。搜索仍未通过时，优先保留已装齐且排放合格的草案，再比较柜数与运动风险；可以在候选对照中切换各排法及对应测试记录。候选保留至本次页面关闭或重新计算。取消、超时、漏箱或参数变更都会阻止最终输出。若基线均未通过，且选中的完整草案排放合格，自动补跑同箱位的齐边木板连接试算。一根连续竖向木板分别钉在组内每只箱子上，先按实际依靠侧齐边，再检查其他共同面能否安装连接板；不为放板把箱子移离靠墙侧。缺少真实板位时先重排，该候选不进入自动运输试算。试算暂按理想刚性连接，保留各箱实际重量并检查整组滑动与倾覆；木板变形、钉接松脱和箱板强度尚未验证，试算不解锁最终方案。不会给出运输安全概率或认证结论。</p><h3>当前建模范围</h3><ul>${PHYSICS_INFO.notes.map(n=>`<li>${esc(n)}</li>`).join('')}<li>双滑木采用默认模板，实际支撑跨度需要现场测量。水平重心按居中。</li><li>未验证装柜路径、门洞通过性、工人操作空间和车辆轴荷。</li></ul><h3>数据与保存</h3><p>你的清单和项目在当前浏览器本机保存，不会上传到共享数据库。更换电脑或浏览器前，请导出项目 JSON 文件；导入可恢复清单和经验证的布局。全项结果和失败原因可另存 HTML 报告。项目文件恢复后须重新运行全项验证，不沿用旧的通过状态。</p><h3>技术依据</h3><p><a href="https://www.imo.org/en/ourwork/safety/pages/ctu-code.aspx" target="_blank" rel="noopener">IMO / ILO / UNECE CTU Code</a> · <a href="https://rapier.rs/docs/" target="_blank" rel="noopener">Rapier 官方说明</a></p></div>`);}
 function importDialog(){showModal('导入装箱单',`<div class="import-drop">${icon('file-spreadsheet')}<h3>选择 Excel、CSV 或项目文件</h3><p>至少包含箱号、名称、长、宽、高、毛重和数量。<br/>尺寸单位为 mm，重量单位为 kg。</p><button class="btn primary" id="choose-file">${icon('upload')}选择文件并自动验证</button></div><p class="form-hint">导入会替换当前项目。建议先导出当前项目文件。缺少重量会停止导入；缺少上压数值时允许按当前叠放规则试排，并标记承载待核；明确禁止叠放或上压为 0 的箱子仍不可上压。原表估算重量、重心和摩擦的假设会明确列出。</p><div class="modal-actions"><button class="btn" id="download-import-template">下载 Excel 模板</button><button class="btn" data-close>取消</button></div>`);$('#choose-file').onclick=()=>$('#file-input').click();$('#download-import-template').onclick=downloadTemplate;}
-async function handleFile(file){if(!file||workflowController)return;let importedOk=false;closeModal();await busy('读取装箱单','检查尺寸、毛重、数量和参数；未提供的数据会明确标注。',async()=>{
-  if(file.size>10*1024*1024)throw new Error('文件大于 10 MB，请使用精简的装箱清单。');
-  const imported=await importCargoFile(file),cargo=normalizeCargo(imported.cargo),migration=imported.containerMigration||(imported.container?resolveProjectContainer(imported.container):null),container=migration?.container||state.container;let plan,layoutWarning=migration?.warning||'';
-  if(imported.plan&&!migration?.requiresReplan){try{plan=validateRestoredPlan(imported.plan,cargo,container);}catch(e){layoutWarning=`原布局未通过检查（${e.message}），已根据清单重新排柜。`;}}
-  plan??=planCargo(cargo,container);const warnings=[...new Set([...(imported.warnings||[]),...(imported.importWarnings||[]),...(layoutWarning?[layoutWarning]:[])].filter(w=>typeof w==='string'))];
-  clearResults();state.cargo=cargo;state.container=container;state.plan=plan;state.importWarnings=warnings;state.projectName=String(imported.projectName||file.name.replace(/\.[^.]+$/,''));state.sample=false;state.activeContainer=0;state.selected=null;state.layer='all';
-  if(imported.scenario&&Object.hasOwn(SCENARIOS,imported.scenario))state.scenario=SCENARIOS[imported.scenario]?.aliasOf||imported.scenario;
-  if(Number.isFinite(imported.strength))state.strength=imported.strength;
-  renderAll();
-  importedOk=true;
-  if(warnings.length)toast(`已导入 ${totals(cargo).pieces} 箱；${warnings.length} 项参数假设已保留在报告中，将按当前输入自动验证。`,true);
-});$('#file-input').value='';if(importedOk)await runAutomatic();}
+function importAndPlanInWorker(file,currentContainer){
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker(new URL('./import-worker.js',import.meta.url),{type:'module'});
+    let settled=false;
+    const finish=(fn,value)=>{if(settled)return;settled=true;worker.terminate();fn(value);};
+    worker.onmessage=event=>event.data?.ok
+      ? finish(resolve,event.data)
+      : finish(reject,new Error(event.data?.error||'装箱单读取失败。'));
+    worker.onerror=event=>finish(reject,new Error(event.message||'后台读取装箱单失败，请检查文件格式后重试。'));
+    worker.postMessage({file,currentContainer});
+  });
+}
+async function handleFile(file){
+  if(!file||workflowController)return;
+  let importedOk=false;
+  closeModal();
+  await busy('读取装箱单','正在后台线程检查工作表、尺寸、毛重、数量并生成初始排柜；页面仍可响应。',async()=>{
+    if(file.size>10*1024*1024)throw new Error('文件大于 10 MB，请使用精简的装箱清单。');
+    const imported=await importAndPlanInWorker(file,state.container);
+    clearResults();
+    state.cargo=imported.cargo;
+    state.container=imported.container;
+    state.plan=imported.plan;
+    state.importWarnings=imported.warnings;
+    state.projectName=imported.projectName;
+    state.sample=false;
+    state.activeContainer=0;
+    state.selected=null;
+    state.layer='all';
+    if(imported.scenario&&Object.hasOwn(SCENARIOS,imported.scenario))state.scenario=SCENARIOS[imported.scenario]?.aliasOf||imported.scenario;
+    if(Number.isFinite(imported.strength))state.strength=imported.strength;
+    renderAll();
+    importedOk=true;
+    if(imported.warnings.length)toast(`已导入 ${totals(state.cargo).pieces} 箱；${imported.warnings.length} 项参数假设已保留在报告中，将按当前输入自动验证。`,true);
+  });
+  $('#file-input').value='';
+  if(importedOk)await runAutomatic();
+}
 
 function reportData(planOnly=false){return {suite:state.suite,projectName:state.projectName,cargo:state.cargo,container:state.container,plan:state.plan,scenario:state.scenario,strength:state.strength,results:state.results,importWarnings:state.importWarnings,assessments:Array.from({length:state.plan.containerCount},(_,i)=>({containerIndex:i,...assessment(i)})),image:planOnly?null:scene?.capture(),planOnly};}
 function safeFilename(s){return String(s).replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,70);}
