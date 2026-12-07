@@ -5,9 +5,9 @@ import { getLoadingOrder } from './loading-order.js';
 
 /** Practical geometric acceptance, separate from transport strength/dynamics. */
 export const PACKING_QUALITY_RULES = Object.freeze({
-  version: 'compact-nose-door-pockets-v2',
+  version: 'compact-nose-door-pockets-v3-four-side-adjacency',
   boardAllowanceMm: STACKING_RULES.sideBoardThicknessMm,
-  description: '箱位从柜内深处连续向门端推进；可消除的纵向空洞须压紧，余长留在柜门端；叠箱须逐层有实际依靠，并有真实连续木板安装位置。',
+  description: '箱位从柜内深处连续向门端推进；在柜数、利用率和紧凑度不下降的前提下，最大化每箱前后左右四面与其他货物或柜壁的实际接触；无法四面贴靠的箱子优先靠柜底深处一侧，少量不可避免的开放侧集中留在柜门端。叠箱须逐层有实际依靠，并有真实连续木板安装位置。',
   notes: Object.freeze([
     '只把经过实际几何复核、可向柜内深处压紧的间隙列为错误；形状造成且不能这样消除的局部余位不据此判错。',
     '只有实际木板位置需要的间隙才保留；小于或等于 25 mm 的可移动余量也须压紧，不能统一当作木板预留。尾部剩余柜长不算错误。',
@@ -15,7 +15,8 @@ export const PACKING_QUALITY_RULES = Object.freeze({
     '在装入量、柜数和有效占用长度不变的可行方案间，比较真实落地箱体的面积与纵向位置，尽量将形状造成的余隙留到门端；此项是排放偏好，不是运输安全评分。',
     '压紧时保持各箱尺寸、旋转、所属柜、承托关系和大高箱顺序，并重新检查逐层侧面依靠及实际木板位置。',
     '压紧保留每层已有侧面接触覆盖和重心高度处接触证据，不把原有宽面接触缩成极窄擦边；这是保留现有几何依靠，不是新增经过认证的最小接触宽度。',
-    '直线箱体平移可行不等于已验证叉车路径、门洞通过性、人工装配空间或运输固定强度。',
+    '在保持柜数、装入量、有效占用长度和叠放/木板约束的候选间，逐箱最大化前后左右四个水平侧面与其他箱体或柜壁的实际接触；柜门开口不算墙。两端都可贴靠的箱优先形成双端接触；不能双端接触时，深处一端必须优先靠箱或深端壁，避免中段箱两头留空；左右侧接触也尽量最大化。',
+    '直线箱体平移可行不等于已验证叉车路径、门洞通过性、人工装配空间或运输固定强度。
   ]),
 });
 
