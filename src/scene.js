@@ -15,9 +15,9 @@ export function createScene(host, { onSelect = () => {} } = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f3f6fa');
   const camera = new THREE.PerspectiveCamera(35, 1, 0.015, 250);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true;
+  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.shadowMap.enabled = false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.18;
@@ -41,8 +41,8 @@ export function createScene(host, { onSelect = () => {} } = {}) {
   scene.add(new THREE.HemisphereLight('#ffffff', '#b7c7dc', 2.8));
   const sun = new THREE.DirectionalLight('#ffffff', 3.2);
   sun.position.set(-5, 14, 8);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = false;
+  sun.shadow.mapSize.set(512, 512);
   sun.shadow.camera.left = -12;
   sun.shadow.camera.right = 12;
   sun.shadow.camera.top = 10;
@@ -58,11 +58,11 @@ export function createScene(host, { onSelect = () => {} } = {}) {
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(70, 70),
-    new THREE.ShadowMaterial({ opacity: 0.09 }),
+    new THREE.MeshStandardMaterial({ color: '#edf1f5', roughness: 1 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.095;
-  ground.receiveShadow = true;
+  ground.receiveShadow = false;
   scene.add(ground);
 
   const root = new THREE.Group();
@@ -72,7 +72,13 @@ export function createScene(host, { onSelect = () => {} } = {}) {
   scene.add(root);
 
   const actors = new Map();
+  const cabinetGroups = new Map();
+  const cabinetSignatures = new Map();
+  const cabinetMeshLists = new Map();
+  let activeCabinetKey = null;
+  let activeCargoGroup = cargoRoot;
   let boxMeshes = [];
+  let containerSignature = '';
   let placements = [];
   let container = { l: 12032, w: 2352, h: 2698 };
   let currentLayer = 'all';
@@ -98,8 +104,8 @@ export function createScene(host, { onSelect = () => {} } = {}) {
   function beam(length, height, width, x, y, z, mat) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(length, height, width), mat);
     mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
     return mesh;
   }
 
@@ -225,8 +231,8 @@ export function createScene(host, { onSelect = () => {} } = {}) {
     const skidH = p.supportType === 'skids' ? Math.min(0.1, H * 0.2) : 0;
     const body = new THREE.Mesh(new THREE.BoxGeometry(L, H - skidH, W), boxMat);
     body.position.y = skidH / 2;
-    body.castShadow = true;
-    body.receiveShadow = true;
+    body.castShadow = false;
+    body.receiveShadow = false;
     body.userData.uid = p.isTimber?p.lowerUid:p.uid;
     actor.add(body);
     const edge = new THREE.LineSegments(
@@ -247,8 +253,8 @@ export function createScene(host, { onSelect = () => {} } = {}) {
         const railGeometry = new THREE.BoxGeometry(p.rotated ? skidW : L, skidH, p.rotated ? W : skidW);
         const rail = new THREE.Mesh(railGeometry, material('#97846b'));
         rail.position.set(p.rotated ? sign * offset : 0, -H / 2 + skidH / 2, p.rotated ? 0 : sign * offset);
-        rail.castShadow = true;
-        rail.receiveShadow = true;
+        rail.castShadow = false;
+        rail.receiveShadow = false;
         rail.userData.uid = p.uid;
         const railEdge = new THREE.LineSegments(new THREE.EdgesGeometry(railGeometry), edge.material.clone());
         railEdge.position.copy(rail.position);
@@ -277,7 +283,7 @@ export function createScene(host, { onSelect = () => {} } = {}) {
     actor.userData.color = color;
     actors.set(String(p.uid), actor);
     boxMeshes.push(body);
-    cargoRoot.add(actor);
+    activeCargoGroup.add(actor);
   }
 
   function updateAppearance() {
@@ -300,6 +306,7 @@ export function createScene(host, { onSelect = () => {} } = {}) {
       actor.visible = currentLayer === 'all' || layer <= Number(currentLayer);
       actor.userData.label.visible = labelsVisible&&!p.isTimber;
     }
+    invalidate();
   }
 
   function fitView(view = 'iso') {
@@ -328,14 +335,40 @@ export function createScene(host, { onSelect = () => {} } = {}) {
   function setLayout(nextPlacements, nextContainer) {
     placements = Array.isArray(nextPlacements) ? nextPlacements : [];
     container = { ...container, ...nextContainer };
-    actors.clear();
-    boxMeshes = [];
-    clearGroup(cargoRoot);
-    clearGroup(containerRoot);
-    buildContainer();
-    placements.forEach(addCargo);
+    const nextKey = String(placements[0]?.containerIndex ?? 0);
+    const signature = placements.map(p => `${p.uid}:${p.x},${p.y},${p.z},${p.l},${p.w},${p.h},${p.isTimber?1:0}`).join('|');
+    const nextContainerSignature = `${container.l}|${container.w}|${container.h}`;
+    if (containerSignature !== nextContainerSignature) {
+      clearGroup(containerRoot);
+      buildContainer();
+      containerSignature = nextContainerSignature;
+    }
+    let group = cabinetGroups.get(nextKey);
+    if (!group || cabinetSignatures.get(nextKey) !== signature) {
+      if (group) {
+        const oldUids = group.userData.uids || [];
+        clearGroup(group);
+        group.removeFromParent();
+        for (const uid of oldUids) actors.delete(String(uid));
+      }
+      group = new THREE.Group();
+      group.name = `cabinet-${nextKey}`;
+      cargoRoot.add(group);
+      cabinetGroups.set(nextKey, group);
+      cabinetSignatures.set(nextKey, signature);
+      activeCargoGroup = group;
+      boxMeshes = [];
+      placements.forEach(addCargo);
+      group.userData.uids = placements.map(p => p.uid);
+      cabinetMeshLists.set(nextKey, [...boxMeshes]);
+    }
+    for (const [key, cabinetGroup] of cabinetGroups) cabinetGroup.visible = key === nextKey;
+    activeCabinetKey = nextKey;
+    activeCargoGroup = group;
+    boxMeshes = cabinetMeshLists.get(nextKey) || [];
     updateAppearance();
     fitView(currentView);
+    invalidate();
   }
 
   function setTransforms(transforms) {
@@ -354,6 +387,7 @@ export function createScene(host, { onSelect = () => {} } = {}) {
       actor.position.copy(actor.userData.initialPosition).sub(lower.userData.initialPosition).applyQuaternion(lower.quaternion).add(lower.position);
       actor.quaternion.copy(lower.quaternion);
     }
+    invalidate();
   }
 
   function reset() {
@@ -361,6 +395,7 @@ export function createScene(host, { onSelect = () => {} } = {}) {
       actor.position.copy(actor.userData.initialPosition);
       actor.quaternion.identity();
     }
+    invalidate();
   }
 
   function select(uid) {
@@ -424,16 +459,22 @@ export function createScene(host, { onSelect = () => {} } = {}) {
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
     fitView(currentView);
+    invalidate();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(host);
 
-  function animate() {
+  function renderFrame() {
+    raf = 0;
     if (disposed) return;
-    raf = requestAnimationFrame(animate);
-    controls.update();
+    const moving = controls.update();
     renderer.render(scene, camera);
+    if (moving && !raf) raf = requestAnimationFrame(renderFrame);
   }
+  function invalidate() {
+    if (!disposed && !raf) raf = requestAnimationFrame(renderFrame);
+  }
+  controls.addEventListener('change', invalidate);
 
   function capture() {
     renderer.render(scene, camera);
@@ -445,6 +486,7 @@ export function createScene(host, { onSelect = () => {} } = {}) {
     disposed = true;
     cancelAnimationFrame(raf);
     observer.disconnect();
+    controls.removeEventListener('change', invalidate);
     controls.dispose();
     renderer.domElement.removeEventListener('pointerdown', onPointerDown);
     renderer.domElement.removeEventListener('pointerup', onPointerUp);
@@ -460,6 +502,6 @@ export function createScene(host, { onSelect = () => {} } = {}) {
 
   buildContainer();
   resize();
-  animate();
+  invalidate();
   return { setLayout, setTransforms, select, setView: fitView, setLayer, setRisks, setLabels, reset, resize, dispose, capture, renderer, scene, camera };
 }
