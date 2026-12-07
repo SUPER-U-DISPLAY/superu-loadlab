@@ -766,7 +766,7 @@ export function planCargo(cargo, containerInput, options = {}) {
   const warnings = [...expanded.warnings];
   if (unplaced.length) warnings.push(`${unplaced.length} 箱未装入，请查看未装原因。`);
   return {
-    placements, containerCount: selected.bins.length, unplaced, warnings, strategy: selected.strategy,boardSpaceReserved:selected.boardSpaceReserved===true,unsupportedColumns:selected.unsupportedColumns,loadingOrderViolations:selected.loadingOrderViolations,moduleOrderOptimization:orderedModules.metrics,
+    placements, containerCount: selected.bins.length, unplaced, warnings, strategy: selected.strategy,boardSpaceReserved:selected.boardSpaceReserved===true,unsupportedColumns:selected.unsupportedColumns,loadingOrderViolations:selected.loadingOrderViolations,adjacencyMetrics:selected.adjacencyMetrics||getAdjacencyMetrics(placements,container),moduleOrderOptimization:orderedModules.metrics,
     metrics: buildMetrics(placements, container, expanded.totalPieces, unplaced, [...expanded.items, ...expanded.unplaced.filter(p => finite(p.l) && finite(p.weight))]),
   };
 }
