@@ -1,0 +1,21 @@
+{
+  "name": "superu-loadlab",
+  "version": "1.10.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "test": "node --test tests/*.test.js",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.19.3",
+    "three": "0.180.0",
+    "xlsx": "0.18.5",
+    "lucide": "0.468.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.1"
+  }
+}

@@ -1,0 +1,72 @@
+[
+  {
+    "uid": "anchor",
+    "id": "anchor",
+    "containerIndex": 0,
+    "x": 0,
+    "y": 0,
+    "z": 1000,
+    "l": 400,
+    "w": 500,
+    "h": 100,
+    "weight": 100,
+    "cog": 0.5,
+    "friction": 0.3
+  },
+  {
+    "uid": "front-base",
+    "id": "front-base",
+    "containerIndex": 0,
+    "x": 300,
+    "y": 0,
+    "z": 0,
+    "l": 1000,
+    "w": 1000,
+    "h": 600,
+    "weight": 100,
+    "cog": 0.5,
+    "friction": 0.3
+  },
+  {
+    "uid": "front-top",
+    "id": "front-top",
+    "containerIndex": 0,
+    "x": 300,
+    "y": 600,
+    "z": 0,
+    "l": 1000,
+    "w": 1000,
+    "h": 600,
+    "weight": 100,
+    "cog": 0.5,
+    "friction": 0.3
+  },
+  {
+    "uid": "rear-base",
+    "id": "rear-base",
+    "containerIndex": 0,
+    "x": 1300,
+    "y": 0,
+    "z": 0,
+    "l": 1000,
+    "w": 1000,
+    "h": 600,
+    "weight": 100,
+    "cog": 0.5,
+    "friction": 0.3
+  },
+  {
+    "uid": "rear-top",
+    "id": "rear-top",
+    "containerIndex": 0,
+    "x": 1300,
+    "y": 600,
+    "z": 0,
+    "l": 1000,
+    "w": 1000,
+    "h": 600,
+    "weight": 100,
+    "cog": 0.5,
+    "friction": 0.3
+  }
+]
