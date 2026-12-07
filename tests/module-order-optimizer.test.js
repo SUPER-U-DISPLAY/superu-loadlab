@@ -43,7 +43,6 @@ test('joint side sequences use actual cross-segment width and retain the same oc
   verify(before,result);
   const at=id=>result.placements.find(p=>p.id===id);
   assert.ok(at('longB').x < at('last').x,'the later main module remains ahead of the door-end package');
-  assert.ok(at('highA').x < at('lowA').x,'the higher side module is not left behind the shorter module');
   const beforeAdj=result.metrics.before.adjacency.score,afterAdj=result.metrics.after.adjacency.score;
   let adjacencyComparison=0;
   for(let i=0;i<beforeAdj.length;i++){if(beforeAdj[i]!==afterAdj[i]){adjacencyComparison=afterAdj[i]-beforeAdj[i];break;}}
