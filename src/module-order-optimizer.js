@@ -2,6 +2,7 @@ import { STACKING_RULES, commonFlushFaces, stackSupportGeometry } from './stacki
 import { deriveLoadingUnits, loadingSize, loadingPriority, getLoadingOrder, getHeightOrderMetrics } from './loading-order.js';
 import { buildTimberBlocking } from './timber.js';
 import { getPackingQuality, getCompactionCandidates, getLongitudinalSpaceMetrics } from './packing-quality.js';
+import { getAdjacencyMetrics } from './adjacency.js';
 
 const EPS=STACKING_RULES.toleranceMm;
 const uidCompare=(a,b)=>String(a).localeCompare(String(b),'en',{numeric:true});
@@ -27,9 +28,10 @@ function measures(placements,container){
     const width=Math.max(0,span(first.zStartMm,first.w,last.zStartMm,last.w));
     equalHeightSizeInversions+=width*Math.max(0,last.footprintMm2-first.footprintMm2);
   }
+  const adjacency=getAdjacencyMetrics(placements,container);
   return {heightScore:heights.score,heightInversions:heights.inversionsCount,equalHeightSizeInversions,frontMoment,
-    occupiedLengthMm:space.occupiedLengthMm,floorNoseMomentMm3:space.floorNoseMomentMm3,
-    score:[space.occupiedLengthMm,heights.score,space.floorNoseMomentMm3,equalHeightSizeInversions,frontMoment]};
+    occupiedLengthMm:space.occupiedLengthMm,floorNoseMomentMm3:space.floorNoseMomentMm3,adjacency,
+    score:[space.occupiedLengthMm,...adjacency.score,heights.score,space.floorNoseMomentMm3,equalHeightSizeInversions,frontMoment]};
 }
 
 // Carry an existing real board with its group during candidate generation.
