@@ -52,7 +52,25 @@ function alignmentText(group,label){
   const neighbors=(a.supportingUids||[]).map(label).join(' / ');
   return a.source==='wall'?`靠${wall}齐平`:a.source==='cargo'?`${side}靠邻箱 ${neighbors} 齐平`:`${side}靠柜壁及邻箱 ${neighbors} 齐平`;
 }
-function timberLayout(){return buildTimberBlocking(state.plan.placements,state.container);}
+// Expensive geometry diagnostics are immutable for a plan. Reuse them while
+// switching cabinets, layers, inspectors and result tabs; a new plan object
+// naturally invalidates the cache.
+const planDiagnostics = new WeakMap();
+const assessmentDiagnostics = new WeakMap();
+function diagnosticsFor(plan=state.plan){
+  let value=planDiagnostics.get(plan);
+  if(!value){
+    value={
+      timber:buildTimberBlocking(plan.placements,state.container),
+      loading:getLoadingOrder(plan.placements,state.container),
+      packing:getPackingQuality(plan.placements,state.container),
+      assessments:new Map()
+    };
+    planDiagnostics.set(plan,value);
+  }
+  return value;
+}
+function timberLayout(){return diagnosticsFor().timber;}
 function scenePlacements(){
   const ps=activePlacements();if(blockingMode()!=='timber-preview')return ps;
   const byUid=new Map(ps.map(p=>[p.uid,p]));
@@ -69,7 +87,7 @@ function renderTimber(){
 }
 
 function renderLoadingOrder(){
-  const layout=getLoadingOrder(state.plan.placements,state.container);
+  const layout=diagnosticsFor().loading;
   const cabinet=layout.containers.find(c=>c.containerIndex===state.activeContainer);
   const section=$('#loading-order-section');section.classList.toggle('hidden',!cabinet?.sequence.length);
   if(!cabinet)return;
@@ -83,7 +101,7 @@ function renderLoadingOrder(){
 }
 
 function renderPackingQuality(){
-  const q=getPackingQuality(state.plan.placements,state.container),c=q.containers.find(row=>row.containerIndex===state.activeContainer),banner=$('#packing-quality-banner');
+  const q=diagnosticsFor().packing,c=q.containers.find(row=>row.containerIndex===state.activeContainer),banner=$('#packing-quality-banner');
   if(!c){banner.classList.add('hidden');return;}
   const issues=layoutRisks().filter(issue=>issue.containerIndex===state.activeContainer),gap=(c.interiorGaps||[]).reduce((sum,g)=>sum+(Number(g.lengthMm??g.gapMm??(g.endMm-g.startMm))||0),0);
   const t=timberLayout(),groups=t.groups.filter(g=>g.containerIndex===state.activeContainer),boards=groups.filter(g=>g.connectionPossible).length;
@@ -240,7 +258,12 @@ function reviewSuiteScenario(scenario){
   $('#workspace-section').scrollIntoView({behavior:'smooth',block:'start'});
 }
 
-function assessment(index=state.activeContainer){return assessLayout(state.plan.placements.filter(p=>p.containerIndex===index),state.container,{scenario:state.scenario,strength:state.strength});}
+function assessment(index=state.activeContainer){
+  const plan=state.plan,cache=diagnosticsFor(plan);
+  const key=`${index}|${state.scenario}|${state.strength}|${state.container.l}|${state.container.w}|${state.container.h}|${state.container.payload}`;
+  if(!cache.assessments.has(key))cache.assessments.set(key,assessLayout(plan.placements.filter(p=>p.containerIndex===index),state.container,{scenario:state.scenario,strength:state.strength}));
+  return cache.assessments.get(key);
+}
 function topLoadLabel(p){return !p.stackable?'禁止上方堆放':p.maxTopLoad===null?'可试叠 · 承载待核':`上压 ≤ ${round(p.maxTopLoad,0)} kg`;}
 function renderStats(){
   const t=totals(state.cargo),estimated=state.cargo.filter(p=>p.weightAssumed).length;
