@@ -253,7 +253,8 @@ function renderStats(){
   $('#project-name-button').innerHTML=`${esc(state.projectName)} ${icon('pencil')}`;
   $('#data-badge').textContent=state.sample?'示例数据，不对应真实订单':estimated?'本机项目 · 含估算毛重':'本机项目 · 包装参数需与实物核对';
   const unknown=state.cargo.filter(p=>p.stackable&&p.maxTopLoad===null).length;
-  $('#packing-rules-summary').textContent=`从柜内深处向柜门紧凑排放，余位集中在门端，柜门不作为规划依靠侧。保证完整装入和利用率，高大单箱与成立叠组共同优先靠里；两侧联合配宽、尽量由高到低，同排真实余缝可穿插。同箱规优先组合叠放；整组向靠柜壁或实际邻箱的依靠侧齐平，尺寸差留在另一侧。至少一条对应边尺寸相近，整组保持共同侧面。相近边暂按差异 ≤ 10%（以较长边为分母）试排；各方向两端总外伸仍须 ≤ 上箱该方向的 10%。上轻下重是偏好；确定依靠侧后，检查一根竖板分别钉接每箱的安装空间。${unknown?` ${unknown} 项允许试叠，包装承载待核。`:''}`;
+  const adjacency=state.plan.adjacencyMetrics;
+  $('#packing-rules-summary').textContent=`从柜内深处向柜门紧凑排放，余位集中在门端，柜门不作为规划依靠侧。保证完整装入和利用率，高大单箱与成立叠组共同优先靠里；两侧联合配宽、尽量由高到低，同排真实余缝可穿插。新增四面贴靠优化：优先让箱子前后两端都与其他货物接触；无法两端都接触时，必须尽量靠柜底深处一侧，避免中段两头留空；左右侧也尽量与货物或柜壁接触，无法做到的少数余位尽量留在柜门端。${adjacency?`本次排布：${adjacency.packages.filter(p=>p.count===0).length} 箱四面均未贴靠，${adjacency.packages.filter(p=>p.deepOpen).length} 箱深端未贴靠，${adjacency.packages.filter(p=>p.bothLongitudinalEnds).length} 箱前后两端均贴靠。`:''}同箱规优先组合叠放；整组向靠柜壁或实际邻箱的依靠侧齐平，尺寸差留在另一侧。至少一条对应边尺寸相近，整组保持共同侧面。相近边暂按差异 ≤ 10%（以较长边为分母）试排；各方向两端总外伸仍须 ≤ 上箱该方向的 10%。上轻下重是偏好；确定依靠侧后，检查一根竖板分别钉接每箱的安装空间。${unknown?` ${unknown} 项允许试叠，包装承载待核。`:''}`;
   const assumptions=[];
   if(estimated){const densities=[...new Set(state.cargo.filter(p=>p.weightAssumed&&Number.isFinite(p.weightDensityKgM3)).map(p=>p.weightDensityKgM3))];assumptions.push(`${estimated} 项毛重为估算${densities.length===1?`（原表体积 × ${densities[0]} kg/m³）`:''}`);}
   if(state.cargo.some(p=>p.cogAssumed))assumptions.push('重心按箱高 50%');
@@ -270,7 +271,8 @@ function renderContainer(){
   $('#container-dimensions').textContent=`计算尺寸 ${c.l} × ${c.w} × ${c.h} mm`;
   $('#metric-util').textContent=`${round(util,1)}%`;$('#util-bar').style.width=`${Math.min(100,util)}%`;$('#metric-weight').textContent=`${round(weight,0)} / ${round(c.payload,0)} kg${ps.some(p=>p.weightAssumed)?'（含估算）':''}`;$('#metric-cog').textContent=`${round(cg,0)} mm`;
   const floor=ps.filter(p=>p.y<=.1).reduce((s,p)=>s+p.l*p.w,0)/(c.l*c.w)*100;
-  $('#container-stacking').textContent=`本柜初始箱位：地面利用率 ${round(floor,2)}% · ${ps.filter(p=>p.y>.1).length} 箱在上层 · 最高 ${Math.max(0,...ps.map(p=>p.layer||1))} 层`;
+  const adjacency=state.plan.adjacencyMetrics?.containers?.find(v=>v.containerIndex===state.activeContainer);
+  $('#container-stacking').textContent=`本柜初始箱位：地面利用率 ${round(floor,2)}% · ${ps.filter(p=>p.y>.1).length} 箱在上层 · 最高 ${Math.max(0,...ps.map(p=>p.layer||1))} 层${adjacency?` · 深端未贴靠 ${adjacency.deepUnanchoredCount} 箱 · 前后两端均贴靠 ${adjacency.bothEndsClosedCount} 箱 · 开放侧面 ${adjacency.openSideCount} 面`:''}`;
   const layers=[...new Set(ps.map(p=>p.layer||1))].sort((a,b)=>a-b);if(state.layer!=='all'&&!layers.includes(Number(state.layer)))state.layer='all';$('#layer-select').innerHTML='<option value="all">全部层位</option>'+layers.map(l=>`<option value="${l}">第 ${l} 层</option>`).join('');$('#layer-select').value=state.layer;
   scene?.setLayout(scenePlacements(),c);scene?.setLayer(state.layer);scene?.setLabels($('#label-toggle').checked);if(state.selected)scene?.select(state.selected);
   renderTimber();renderLoadingOrder();renderPackingQuality();
