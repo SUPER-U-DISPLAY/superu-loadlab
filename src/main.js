@@ -139,7 +139,7 @@ function renderCandidates(){
   $('#candidate-summary').textContent=`本次 ${candidates.length} 个测试方案对照 · 正在查看 ${state.plan.containerCount} 柜 / ${current.upper} 箱在上层`;
   $('#candidate-rows').innerHTML=candidates.map(candidate=>{
     const m=packingMetrics(candidate.plan),s=candidate.suite,selected=candidate.id===state.selectedCandidateId;
-    const quality=getPackingQuality(candidate.plan.placements,state.container),timber=buildTimberBlocking(candidate.plan.placements,state.container);
+    const candidateDiagnostics=diagnosticsFor(candidate.plan),quality=candidateDiagnostics.packing,timber=candidateDiagnostics.timber;
     const layoutIssueCount=Math.max(quality.issues.length,s.layoutIssues?.length||0),layoutStatus=layoutIssueCount?`${layoutIssueCount} 项需调整`:'已复核';
     const boardStatus=timber.groups.length?`${timber.groups.filter(g=>g.connectionPossible).length}/${timber.groups.length} 组可放板`:'无叠箱';
     const status=s.layoutRejected?'排放复核淘汰 · 未运行运输测试':s.status==='incomplete'?`完成 ${s.completedCases} / ${s.expectedCases} 项 · ${incompleteLabel(s)}`:s.blockingMode==='timber-preview'?`完成 ${s.completedCases} / ${s.expectedCases} 项 · ${s.failedCases} 项运动超限 · 固定能力待核`:s.status==='passed'?`${s.passedCases} / ${s.expectedCases} 项通过`:s.status==='failed'?`${s.failedCases} / ${s.expectedCases} 项运动超限`:`完成 ${s.completedCases} / ${s.expectedCases} 项 · 未完成`;
@@ -301,7 +301,15 @@ function renderContainer(){
   renderTimber();renderLoadingOrder();renderPackingQuality();
   $('#model-tag').textContent=planLabel();renderPlan();renderMotion();
 }
-function renderPlan(){const ps=activePlacements(),layers=state.layer==='all'?[...new Set(ps.map(p=>p.layer||1))].sort((a,b)=>a-b):[Number(state.layer)];$('#plan-host').innerHTML=layers.map(l=>`<div class="plan-layer-label">第 ${l} 层 · ${ps.filter(p=>(p.layer||1)===l).length} 箱</div>${makePlanSVG(ps,state.container,l,state.selected)}`).join('')||'<p class="empty-result">当前没有可显示的箱体。</p>';}
+const planSvgCache=new WeakMap();
+function renderPlan(){
+  const plan=state.plan,ps=activePlacements(),layers=state.layer==='all'?[...new Set(ps.map(p=>p.layer||1))].sort((a,b)=>a-b):[Number(state.layer)];
+  let cache=planSvgCache.get(plan);if(!cache){cache=new Map();planSvgCache.set(plan,cache);}
+  const key=`${state.activeContainer}|${state.layer}|${state.selected||''}`;
+  let html=cache.get(key);
+  if(!html){html=layers.map(l=>`<div class="plan-layer-label">第 ${l} 层 · ${ps.filter(p=>(p.layer||1)===l).length} 箱</div>${makePlanSVG(ps,state.container,l,state.selected)}`).join('')||'<p class="empty-result">当前没有可显示的箱体。</p>';cache.set(key,html);}
+  $('#plan-host').innerHTML=html;
+}
 function renderScenarios(){
   $('#scenario-grid').innerHTML=Object.entries(SCENARIOS).filter(([,v])=>!v.hidden).map(([key,v])=>`<button class="scenario-button ${state.scenario===key?'active':''}" data-scenario="${key}" aria-pressed="${state.scenario===key}">${icon(v.icon)}<strong>${v.name}</strong><small>${v.short}</small></button>`).join('');
   $('#scenario-note').textContent=SCENARIOS[state.scenario].description;$('#scenario-note').title=SCENARIOS[state.scenario].description;$('#strength').value=state.strength*100;$('#strength-label').textContent=`${Math.round(state.strength*100)}%`;refreshIcons();
