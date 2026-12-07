@@ -15,7 +15,7 @@ export function createScene(host, { onSelect = () => {} } = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f3f6fa');
   const camera = new THREE.PerspectiveCamera(35, 1, 0.015, 250);
-  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -336,7 +336,7 @@ export function createScene(host, { onSelect = () => {} } = {}) {
     placements = Array.isArray(nextPlacements) ? nextPlacements : [];
     container = { ...container, ...nextContainer };
     const nextKey = String(placements[0]?.containerIndex ?? 0);
-    const signature = placements.map(p => `${p.uid}:${p.x},${p.y},${p.z},${p.l},${p.w},${p.h},${p.isTimber?1:0}`).join('|');
+    const signature = placements.map(p => `${p.uid}:${p.x},${p.y},${p.z},${p.l},${p.w},${p.h},${p.isTimber?1:0},${p.displayId||p.id||''},${p.color||''},${p.supportType||''},${p.supportWidth||''},${p.rotated?1:0},${p.layer||1}`).join('|');
     const nextContainerSignature = `${container.l}|${container.w}|${container.h}`;
     if (containerSignature !== nextContainerSignature) {
       clearGroup(containerRoot);
@@ -382,6 +382,7 @@ export function createScene(host, { onSelect = () => {} } = {}) {
       if (q && [q.x, q.y, q.z, q.w].every(Number.isFinite)) actor.quaternion.set(q.x, q.y, q.z, q.w).normalize();
     }
     for(const actor of actors.values()){
+      if(actor.parent!==activeCargoGroup)continue;
       const p=actor.userData.placement;if(!p.isTimber)continue;
       const lower=actors.get(String(p.lowerUid));if(!lower)continue;
       actor.position.copy(actor.userData.initialPosition).sub(lower.userData.initialPosition).applyQuaternion(lower.quaternion).add(lower.position);
