@@ -288,6 +288,7 @@ export function createScene(host, { onSelect = () => {} } = {}) {
 
   function updateAppearance() {
     for (const [uid, actor] of actors) {
+      if (actor.parent !== activeCargoGroup) continue;
       const isSelected = String(selected) === uid;
       const risk = risks.get(uid);
       const p = actor.userData.placement;
@@ -393,6 +394,7 @@ export function createScene(host, { onSelect = () => {} } = {}) {
 
   function reset() {
     for (const actor of actors.values()) {
+      if (actor.parent !== activeCargoGroup) continue;
       actor.position.copy(actor.userData.initialPosition);
       actor.quaternion.identity();
     }
